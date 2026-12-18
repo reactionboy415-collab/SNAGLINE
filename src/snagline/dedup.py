@@ -25,6 +25,19 @@ import json
 from typing import Any
 
 
+def _default_serializer(obj: Any) -> Any:
+    """Deterministic serializer for non-standard JSON types."""
+    if isinstance(obj, (set, frozenset)):
+        try:
+            return sorted(obj)
+        except TypeError:
+            # Fallback for heterogeneous sets (e.g. {1, "a"})
+            return sorted(obj, key=str)
+    if isinstance(obj, (bytes, bytearray)):
+        return obj.hex()
+    return str(obj)
+
+
 class EventDeduplicator:
     """In-memory payload deduplication filter."""
 
@@ -33,7 +46,7 @@ class EventDeduplicator:
 
     def is_duplicate(self, payload: Any) -> bool:
         """Check if payload digest has already been observed."""
-        normalized = json.dumps(payload, sort_keys=True)
+        normalized = json.dumps(payload, sort_keys=True, default=_default_serializer)
         h = hashlib.sha256(normalized.encode()).hexdigest()
         if h in self._seen_hashes:
             return True
